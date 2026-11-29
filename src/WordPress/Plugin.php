@@ -26,7 +26,7 @@ use Taxmod\WordPress\Import\Sources;
  */
 final class Plugin
 {
-    public const VERSION     = '0.6.17';
+    public const VERSION     = '0.6.18';
     public const TEXT_DOMAIN = 'taxmail';
     /** The mail import is set up in the configuration (D-1585): the modeller's right «configure». */
     public const CAPABILITY  = \Taxmod\WordPress\Rights::CONFIGURE;
@@ -52,11 +52,10 @@ final class Plugin
 
     public static function boot(string $file): void
     {
-        $plugin = new self();
-
         // The inbox, the proposal format and the vault live in the modeller since D-952/D-953; whether it is loaded is
-        // known only once every plugin is.
-        add_action('plugins_loaded', static function () use ($plugin, $file): void {
+        // known only once every plugin is. `new self()` waits for it too: it resolves CAPABILITY, which names the
+        // modeller's rights table.
+        add_action('plugins_loaded', static function () use ($file): void {
             if (! self::modellerReady()) {
                 add_action('admin_notices', static fn () => print '<div class="notice notice-error"><p><strong>Taxmod Mail:</strong> '
                     . esc_html__('needs the Taxonomy Modeller 0.2.237 or later — the mail import is off until it is active.', 'taxmail') . '</p></div>');
@@ -64,7 +63,7 @@ final class Plugin
                 return;
             }
 
-            $plugin->hook($file);
+            (new self())->hook($file);
         });
     }
 
