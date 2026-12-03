@@ -92,7 +92,7 @@ final class SettingsScreen
 
         if (is_array($senders) && $senders !== []) {
             $html .= '<details open><summary>' . esc_html__('Most frequent senders in the inbox', 'taxmail') . '</summary>'
-                . '<table class="widefat striped" style="max-width:40em"><thead><tr><th scope="col">' . esc_html__('Sender', 'taxmail')
+                . '<table class="widefat striped taxmod-max-40em"><thead><tr><th scope="col">' . esc_html__('Sender', 'taxmail')
                 . '</th><th scope="col">' . esc_html__('Mails', 'taxmail') . '</th><th scope="col">' . esc_html__('Rule', 'taxmail') . '</th><th scope="col"><span class="screen-reader-text">'
                 . esc_html__('Samples', 'taxmail') . '</span></th></tr></thead><tbody>';
 
