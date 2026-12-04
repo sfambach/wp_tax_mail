@@ -13,6 +13,11 @@ $hooks = [];
 function add_action(string $hook, callable $callback, int $priority = 10, int $args = 1): bool { global $hooks; $hooks[$hook][$priority][] = $callback; return true; }
 function add_filter(string $hook, callable $callback, int $priority = 10, int $args = 1): bool { return add_action($hook, $callback, $priority, $args); }
 function esc_html__(string $text, string $domain = 'default'): string { return $text; }
+function esc_html(string $text): string { return $text; }
+function __(string $text, string $domain = 'default'): string { return $text; }
+function load_plugin_textdomain(string $domain, bool|string $deprecated = false, string|bool $path = false): bool { return true; }
+function plugin_basename(string $file): string { return basename($file); }
+function current_user_can(string $capability): bool { return false; }
 
 $root = dirname(__DIR__, 2);
 require $root . '/vendor/autoload.php';
@@ -55,6 +60,45 @@ $check('plugins_loaded without the modeller', static function (): void {
         foreach ($callbacks as $callback) {
             $callback();
         }
+    }
+});
+
+// U3 (W1-07): one constant names the oldest modeller this release stands on — the gate asks it and the notice names it, so a
+// raised gate can never leave the notice naming an older version (Fertigung said 0.2.261 while it asked 0.2.320).
+$minimum = null;
+$check('one constant MIN_MODELLER names the oldest modeller', static function () use ($root, &$minimum): void {
+    $hits = array_filter(explode("\n", (string) shell_exec('grep -rhoE "const MIN_MODELLER *= *\'[0-9.]+\'" ' . escapeshellarg($root . '/src'))));
+    if (count($hits) !== 1 || ! preg_match("/'([0-9.]+)'/", reset($hits), $m)) {
+        throw new RuntimeException(count($hits) . ' declarations of MIN_MODELLER');
+    }
+    $minimum = $m[1];
+});
+$check('no written-out comparison with the modeller version asks more than MIN_MODELLER', static function () use ($root, &$minimum): void {
+    $hits = array_filter(explode("\n", (string) shell_exec('grep -rnE "Plugin::VERSION, *\'[0-9.]+\'" ' . escapeshellarg($root . '/src') . ' ' . escapeshellarg($root) . '/*.php')));
+    $over = array_filter($hits, static fn (string $hit): bool => preg_match("/Plugin::VERSION, *'([0-9.]+)'/", $hit, $m) === 1 && version_compare($m[1], $minimum ?? '0', '>='));
+    if ($over !== []) {
+        throw new RuntimeException(implode("\n", $over));
+    }
+});
+$check('no text names the modeller version as a written-out number', static function () use ($root): void {
+    $hits = trim((string) shell_exec('grep -rnE "Taxonomy Modeller (ab|from) [0-9]|Modeller [0-9.]+ or later" ' . escapeshellarg($root . '/src') . ' ' . escapeshellarg($root) . '/*.php'));
+    if ($hits !== '') {
+        throw new RuntimeException($hits);
+    }
+});
+$check('without the modeller the notice names MIN_MODELLER', static function () use (&$minimum): void {
+    global $hooks;
+    $run = $hooks['admin_notices'] ?? [];
+    ksort($run);
+    ob_start();
+    foreach ($run as $callbacks) {
+        foreach ($callbacks as $callback) {
+            $callback();
+        }
+    }
+    $notice = (string) ob_get_clean();
+    if ($minimum === null || ! str_contains($notice, $minimum)) {
+        throw new RuntimeException('notice «' . strip_tags($notice) . '» does not name ' . ($minimum ?? '?'));
     }
 });
 

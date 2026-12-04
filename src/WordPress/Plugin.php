@@ -26,11 +26,19 @@ use Taxmod\WordPress\Import\Sources;
  */
 final class Plugin
 {
-    public const VERSION     = '0.6.19';
+    public const VERSION     = '0.6.20';
     public const TEXT_DOMAIN = 'taxmail';
     /** The mail import is set up in the configuration (D-1585): the modeller's right «configure». */
     public const CAPABILITY  = \Taxmod\WordPress\Rights::CONFIGURE;
     public const TAB         = 'mail';
+
+    /**
+     * The oldest modeller this release stands on (U3, W1-07): the gate asks it and the notice names it, so the two cannot drift.
+     * A plain string — read before the modeller is loaded, it must name none of its classes (outage of 26.11.2026).
+     */
+    public const MIN_MODELLER = '0.2.237';
+
+
 
     /** Why the last sender count failed, for the redirect — per user, ten minutes. */
     private const SENDERS_FAILURE = 'taxmail_senders_failure_';
@@ -58,7 +66,8 @@ final class Plugin
         add_action('plugins_loaded', static function () use ($file): void {
             if (! self::modellerReady()) {
                 add_action('admin_notices', static fn () => print '<div class="notice notice-error"><p><strong>Taxmod Mail:</strong> '
-                    . esc_html__('needs the Taxonomy Modeller 0.2.237 or later — the mail import is off until it is active.', 'taxmail') . '</p></div>');
+                    /* translators: %s: the oldest Taxonomy Modeller version this module runs on */
+                    . esc_html(sprintf(__('needs the Taxonomy Modeller %s or later — the mail import is off until it is active.', 'taxmail'), self::MIN_MODELLER)) . '</p></div>');
 
                 return;
             }
@@ -71,7 +80,7 @@ final class Plugin
     {
         return interface_exists(BacklogSource::class) && class_exists(Sources::class) && class_exists(FetchInterval::class) && interface_exists(OrderMailParser::class)
             // By version, not method_exists(): that compiled the 67 KB list page on every page view (D-1187; review 2026-11-17, Befund 6); 0.2.174 brings ListPage::button (D-1500), 0.2.237 the rights table (D-1585).
-            && version_compare(\Taxmod\WordPress\Plugin::VERSION, '0.2.237', '>=');
+            && version_compare(\Taxmod\WordPress\Plugin::VERSION, self::MIN_MODELLER, '>=');
     }
 
     private function hook(string $file): void
