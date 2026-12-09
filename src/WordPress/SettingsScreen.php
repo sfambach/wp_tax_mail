@@ -30,7 +30,7 @@ final class SettingsScreen
         $html .= '<p>' . sprintf(
             /* translators: %s: link to the modeller's inbox */
             esc_html__('Proposals, fetching, the backlog, «fetch an order» and starting over are on the page %s of the Taxonomy Modeller.', 'taxmail'),
-            '<a href="' . esc_url($inboxUrl) . '">' . esc_html__('Inbox', 'taxmod') . '</a>'
+            self::inboxLink($inboxUrl)
         ) . '</p>';
 
         // ⚠️ *D-1006: «jede anbindung wird ein api modul … in mail bleibt nur noch mail und postfach einstellungen». Which
@@ -188,7 +188,7 @@ final class SettingsScreen
             sprintf(
                 /* translators: %s: link to the modeller's inbox */
                 esc_html__('Open the %s and click «Fetch now». Older mails come with «Sort the backlog».', 'taxmail'),
-                '<a href="' . esc_url($inboxUrl) . '">' . esc_html__('Inbox', 'taxmod') . '</a>'
+                self::inboxLink($inboxUrl)
             ),
         ];
 
@@ -200,5 +200,13 @@ final class SettingsScreen
     private static function actionLink(string $action, string $label, array $args = []): string
     {
         return ListPage::button($label, wp_nonce_url(add_query_arg(['action' => $action] + $args, admin_url('admin-post.php')), $action));
+    }
+
+    /** D-1682: the Inbox is the modeller's area (D-1632 step 3 still open) — from the logistics a ↗ link into a new tab. */
+    private static function inboxLink(string $inboxUrl): string
+    {
+        return class_exists(\Taxmod\WordPress\Admin\Link::class)
+            ? \Taxmod\WordPress\Admin\Link::to($inboxUrl, __('Inbox', 'taxmod'))
+            : '<a href="' . esc_url($inboxUrl) . '">' . esc_html__('Inbox', 'taxmod') . '</a>';
     }
 }
