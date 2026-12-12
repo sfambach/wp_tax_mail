@@ -4,6 +4,8 @@ namespace TaxMail\WordPress;
 
 use Taxmod\Core\Description\InputKind;
 use Taxmod\WordPress\Admin\ListPage;
+use Taxmod\WordPress\Admin\Table;
+use Taxmod\WordPress\Draw\GridMarkup;
 use Taxmod\WordPress\Draw\SelectMarkup;
 
 /**
@@ -44,7 +46,8 @@ final class SettingsScreen
         $html .= $this->rules($settings, $sendersFailure);
         $html .= self::export();
 
-        $html .= '<h2>' . esc_html__('Folders', 'taxmail') . '</h2><table class="form-table" role="presentation">';
+        $html .= '<h2>' . esc_html__('Folders', 'taxmail') . '</h2>';
+        $rows = [];
 
         foreach ([
             'inbox'        => [__('Inbox', 'taxmail'), $settings->folders->inbox],
@@ -52,11 +55,10 @@ final class SettingsScreen
             'discarded'    => [__('Discarded', 'taxmail'), $settings->folders->discarded],
             'unrecognised' => [__('Not recognised', 'taxmail'), $settings->folders->unrecognised],
         ] as $key => [$label, $value]) {
-            $html .= '<tr><th scope="row"><label for="taxmail-folder-' . esc_attr($key) . '">' . esc_html($label) . '</label></th>'
-                . '<td>' . ListPage::field(InputKind::Line, 'folders[' . $key . ']', $value, ['id' => 'taxmail-folder-' . $key, 'size' => 40]) . '</td></tr>';
+            $rows[] = ['label' => $label, 'control' => ListPage::field(InputKind::Line, 'folders[' . $key . ']', $value, ['id' => 'taxmail-folder-' . $key, 'size' => 40]), 'for' => 'taxmail-folder-' . $key];
         }
 
-        return $html . '</table>';
+        return $html . ListPage::settings($rows);
     }
 
     /** The sorting rules (D-949) as one line each, and beside them the senders counted in the inbox. */
@@ -91,18 +93,16 @@ final class SettingsScreen
         $senders = get_transient(Plugin::SENDERS . get_current_user_id());
 
         if (is_array($senders) && $senders !== []) {
-            $html .= '<details open><summary>' . esc_html__('Most frequent senders in the inbox', 'taxmail') . '</summary>'
-                . '<table class="widefat striped taxmod-max-40em"><thead><tr><th scope="col">' . esc_html__('Sender', 'taxmail')
-                . '</th><th scope="col">' . esc_html__('Mails', 'taxmail') . '</th><th scope="col">' . esc_html__('Rule', 'taxmail') . '</th><th scope="col"><span class="screen-reader-text">'
-                . esc_html__('Samples', 'taxmail') . '</span></th></tr></thead><tbody>';
+            $rows = [];
 
             foreach ($senders as $sender => $count) {
                 $ruled = $settings->rules->folderFor((string) $sender, '');
-                $html .= '<tr><td><code>' . esc_html((string) $sender) . '</code></td><td>' . esc_html((string) $count) . '</td><td>'
-                    . esc_html($ruled ?? '') . '</td><td>' . self::actionLink('taxmail_samples', __('Save samples', 'taxmail'), ['sender' => (string) $sender]) . '</td></tr>';
+                $rows[] = ['<code>' . esc_html((string) $sender) . '</code>', esc_html((string) $count), esc_html($ruled ?? ''), self::actionLink('taxmail_samples', __('Save samples', 'taxmail'), ['sender' => (string) $sender])];
             }
 
-            $html .= '</tbody></table></details>';
+            $html .= '<details open><summary>' . esc_html__('Most frequent senders in the inbox', 'taxmail') . '</summary>'
+                . Table::plain([[__('Sender', 'taxmail')], [__('Mails', 'taxmail'), GridMarkup::NUMBER], [__('Rule', 'taxmail')], [__('Samples', 'taxmail')]], $rows, '', 'taxmod-max-40em')
+                . '</details>';
         }
 
         return $html;
@@ -133,14 +133,11 @@ final class SettingsScreen
         }
 
         // D-1500: the Configuration page has one toolbar (Save); this section's own act stands beneath its fields, like a form's.
-        return $html . '<table class="form-table" role="presentation">'
-            . '<tr><th scope="row"><label for="taxmail-export-file">' . esc_html__('File', 'taxmail') . '</label></th>'
-            . '<td>' . ListPage::field(InputKind::Upload, 'export', '', ['id' => 'taxmail-export-file', 'form' => Plugin::EXPORT_FORM, 'note' => '.csv,text/csv']) . '</td></tr>'
-            . '<tr><th scope="row"><label for="taxmail-export-scope">' . esc_html__('Which orders', 'taxmail') . '</label></th>'
-            . '<td>' . SelectMarkup::of('scope', ['technical' => __('Only technical (by department and product name: electronics, cables, tools …)', 'taxmail'), 'all' => __('All', 'taxmail')], 'technical', false, Plugin::EXPORT_FORM, ['id' => 'taxmail-export-scope']) . '</td></tr>'
-            . '<tr><th scope="row"><label for="taxmail-export-since">' . esc_html__('Ordered from', 'taxmail') . '</label></th>'
-            . '<td>' . ListPage::field(InputKind::Moment, 'since', '', ['id' => 'taxmail-export-since', 'form' => Plugin::EXPORT_FORM, 'note' => 'date']) . ' '
-            . '<span class="description">' . esc_html__('Empty: every year.', 'taxmail') . '</span></td></tr></table>'
+        return $html . ListPage::settings([
+            ['label' => __('File', 'taxmail'), 'control' => ListPage::field(InputKind::Upload, 'export', '', ['id' => 'taxmail-export-file', 'form' => Plugin::EXPORT_FORM, 'note' => '.csv,text/csv']), 'for' => 'taxmail-export-file'],
+            ['label' => __('Which orders', 'taxmail'), 'control' => SelectMarkup::of('scope', ['technical' => __('Only technical (by department and product name: electronics, cables, tools …)', 'taxmail'), 'all' => __('All', 'taxmail')], 'technical', false, Plugin::EXPORT_FORM, ['id' => 'taxmail-export-scope']), 'for' => 'taxmail-export-scope'],
+            ['label' => __('Ordered from', 'taxmail'), 'control' => ListPage::field(InputKind::Moment, 'since', '', ['id' => 'taxmail-export-since', 'form' => Plugin::EXPORT_FORM, 'note' => 'date']), 'hint' => __('Empty: every year.', 'taxmail'), 'for' => 'taxmail-export-since'],
+        ])
             . '<p>' . ListPage::button(__('Read the file', 'taxmail'), '', false, '', '', Plugin::EXPORT_FORM) . '</p>';
     }
 
@@ -158,22 +155,19 @@ final class SettingsScreen
             default                   => __('The stored password can no longer be decrypted (the WordPress salts changed). Enter it again.', 'taxmail'),
         };
 
-        $html = '<table class="form-table" role="presentation">';
+        $rows = [];
 
         foreach ([
             'host' => [__('IMAP server', 'taxmail'), 'text', $account['host'], 'imap.example.com'],
             'port' => [__('Port (SSL)', 'taxmail'), 'number', (string) $account['port'], '993'],
             'user' => [__('User', 'taxmail'), 'text', $account['user'], 'einkauf@example.com'],
         ] as $key => [$label, $type, $value, $placeholder]) {
-            $html .= '<tr><th scope="row"><label for="taxmail-account-' . esc_attr($key) . '">' . esc_html($label) . '</label></th>'
-                . '<td>' . ListPage::field($type === 'number' ? InputKind::Number : InputKind::Line, 'account[' . $key . ']', $value, ['id' => 'taxmail-account-' . $key, 'size' => 40, 'placeholder' => $placeholder]) . '</td></tr>';
+            $rows[] = ['label' => $label, 'control' => ListPage::field($type === 'number' ? InputKind::Number : InputKind::Line, 'account[' . $key . ']', $value, ['id' => 'taxmail-account-' . $key, 'size' => 40, 'placeholder' => $placeholder]), 'for' => 'taxmail-account-' . $key];
         }
 
-        $html .= '<tr><th scope="row"><label for="taxmail-account-password">' . esc_html__('Password', 'taxmail') . '</label></th>'
-            . '<td>' . ListPage::field(InputKind::Secret, 'account[password]', '', ['id' => 'taxmail-account-password', 'size' => 40])
-            . '<p class="description">' . esc_html($passwordNote) . '</p></td></tr></table>';
+        $rows[] = ['label' => __('Password', 'taxmail'), 'control' => ListPage::field(InputKind::Secret, 'account[password]', '', ['id' => 'taxmail-account-password', 'size' => 40]), 'hint' => $passwordNote, 'for' => 'taxmail-account-password'];
 
-        return $html;
+        return ListPage::settings($rows);
     }
 
     /** The steps from an empty mailbox to the first proposal, for the box beside the form (D-963). */
