@@ -26,7 +26,7 @@ use Taxmod\WordPress\Import\Sources;
  */
 final class Plugin
 {
-    public const VERSION     = '0.6.22';
+    public const VERSION     = '0.6.23';
     public const TEXT_DOMAIN = 'taxmail';
     /** The mail import is set up in the configuration (D-1585): the modeller's right «configure». */
     public const CAPABILITY  = \Taxmod\WordPress\Rights::CONFIGURE;
@@ -36,7 +36,7 @@ final class Plugin
      * The oldest modeller this release stands on (U3, W1-07): the gate asks it and the notice names it, so the two cannot drift.
      * A plain string — read before the modeller is loaded, it must name none of its classes (outage of 26.11.2026).
      */
-    public const MIN_MODELLER = '0.2.237';
+    public const MIN_MODELLER = '0.2.313';
 
 
 
