@@ -91,5 +91,6 @@ return [
         'an order mail no reader knows' => 'Bestellmail, die kein Leser kennt',
         'order without items, total or number' => 'Bestellung ohne Positionen, Summe und Nummer',
         'Read the mailbox status' => 'Postfach-Stand lesen',
+        'A shop changed its mails or is new.' => 'Ein Shop hat seine Mails geändert oder ist neu.',
     ],
 ];

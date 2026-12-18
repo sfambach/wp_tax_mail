@@ -50,4 +50,25 @@ final class FormatWarningsScreen
             . esc_html(sprintf(_n('%d mail looks like an order, but no reader understood it.', '%d mails look like orders, but no reader understood them.', $count, 'taxmail'), $count))
             . ' <a href="' . esc_url(Plugin::tabUrl() . '#taxmail-warnings') . '">' . esc_html__('Show', 'taxmail') . '</a></p></div>';
     }
+
+    /**
+     * The tile on the logistics cockpit while warnings are open (filter taxmod_logistics_due_tiles of the Lager).
+     *
+     * @param mixed $tiles the tiles other modules added
+     * @return list<mixed>
+     */
+    public static function tile(mixed $tiles): array
+    {
+        $tiles = is_array($tiles) ? array_values($tiles) : [];
+        $count = count(FormatWarnings::all());
+
+        if ($count === 0 || ! current_user_can(Plugin::CAPABILITY)) {
+            return $tiles;
+        }
+
+        $tiles[] = [__('Mails no reader understood', 'taxmail'), $count, Plugin::tabUrl() . '#taxmail-warnings',
+            [__('A shop changed its mails or is new.', 'taxmail')], true];
+
+        return $tiles;
+    }
 }
