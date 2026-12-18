@@ -26,7 +26,7 @@ use Taxmod\WordPress\Import\Sources;
  */
 final class Plugin
 {
-    public const VERSION     = '0.6.24';
+    public const VERSION     = '0.6.25';
     public const TEXT_DOMAIN = 'taxmail';
     /** The mail import is set up in the configuration (D-1585): the modeller's right «configure». */
     public const CAPABILITY  = \Taxmod\WordPress\Rights::CONFIGURE;
@@ -101,8 +101,11 @@ final class Plugin
             add_action('admin_post_taxmail_samples_delete', ListPage::acting($plugin->handleSamplesDelete(...), self::tabUrl()));
             add_action('admin_post_taxmail_export', ListPage::acting($plugin->handleExport(...), self::tabUrl()));
             add_action('admin_post_taxmail_export_delete', ListPage::acting($plugin->handleExportDelete(...), self::tabUrl()));
+            add_action('admin_post_' . FormatWarningsScreen::CLEAR, ListPage::acting($plugin->handleWarningsClear(...), self::tabUrl()));
         }
         add_action('admin_footer', self::exportForm(...));
+        add_action('admin_notices', FormatWarningsScreen::notice(...));
+        add_action('wp_abilities_api_init', static fn () => (new MailAbilities())->register());
         add_filter(ShippingLabels::FILTER, ShippingLabels::filter(...));
         add_filter(ShippingLabels::DHL_FILTER, ShippingLabels::filter(...));
         add_filter(ShippingLabels::PDF_FILTER, ShippingLabels::pdf(...), 10, 2);
@@ -203,6 +206,14 @@ final class Plugin
             set_transient(self::SENDERS_FAILURE . get_current_user_id(), $failure->getMessage(), 10 * MINUTE_IN_SECONDS);
         }
 
+        $this->back();
+    }
+
+    /** «Clear the list» of the format warnings: he has seen them; the mails stay where they are. */
+    public function handleWarningsClear(): void
+    {
+        $this->guard(FormatWarningsScreen::CLEAR);
+        FormatWarnings::clear();
         $this->back();
     }
 
@@ -361,7 +372,7 @@ final class Plugin
         ListPage::nonce($action);
     }
 
-    private static function tabUrl(): string
+    public static function tabUrl(): string
     {
         // D-1741 (09.12.2026): the tab stands where the logistics puts it (Logistik › Einstellungen › Module).
         return (method_exists(\Taxmod\WordPress\Admin\SettingsScreen::class, 'tabUrl') ? \Taxmod\WordPress\Admin\SettingsScreen::tabUrl(self::TAB) : admin_url('admin.php?page=taxmod-settings&tab=' . self::TAB));

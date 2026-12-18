@@ -28,6 +28,17 @@ final class ImapClientTest extends TestCase
         self::assertSame([18, 19, 21], $client->uidsAfter(17));
     }
 
+    public function testNewestHeadersFetchesOnlyTheLastMailsNewestFirst(): void
+    {
+        $a = "From: a@b\r\n\r\n";
+        $b = "From: c@d\r\n\r\n";
+        $stream = new ScriptedStream("* OK\r\n* SEARCH 3 5 9\r\nA1 OK\r\n* 2 FETCH (UID 5 BODY[HEADER.FIELDS (FROM SUBJECT DATE)] {" . strlen($a) . "}\r\n" . $a
+            . ")\r\n* 3 FETCH (UID 9 BODY[HEADER.FIELDS (FROM SUBJECT DATE)] {" . strlen($b) . "}\r\n" . $b . ")\r\nA2 OK\r\n");
+
+        self::assertSame([$b, $a], (new ImapClient($stream))->newestHeaders(2));
+        self::assertSame('A2 UID FETCH 5,9 (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])', $stream->written[1]);
+    }
+
     public function testUidsContainingSearchesTheTextOnTheServer(): void
     {
         $stream = new ScriptedStream("* OK\r\n* SEARCH 905 17\r\nA1 OK\r\n");
