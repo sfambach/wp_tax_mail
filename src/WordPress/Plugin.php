@@ -105,6 +105,8 @@ final class Plugin
         }
         add_action('admin_footer', self::exportForm(...));
         add_action('admin_notices', FormatWarningsScreen::notice(...));
+        // The logistics pages hide notices (design 7.3): there the warning is a tile of the cockpit's «what is due».
+        add_filter('taxmod_logistics_due_tiles', FormatWarningsScreen::tile(...));
         add_action('wp_abilities_api_init', static fn () => (new MailAbilities())->register());
         add_filter(ShippingLabels::FILTER, ShippingLabels::filter(...));
         add_filter(ShippingLabels::DHL_FILTER, ShippingLabels::filter(...));
