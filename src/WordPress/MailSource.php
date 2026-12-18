@@ -134,6 +134,7 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
 
             foreach ((new MailFetcher($registry))->fetch($client, $lastUid, self::LIMIT) as $result) {
                 $target = $this->tookLabel($result) ? $this->settings->folders->imported : $this->sortTarget($result, $this->outcomeFolder($result->outcome));
+                FormatWarnings::watch($result, $target ?? $this->settings->folders->inbox);
 
                 if ($target === null && $result->outcome === FetchOutcome::Proposed && $result->proposal !== null) {
                     array_push($proposals, ...$this->incoming($result, $status->uidValidity));
@@ -245,6 +246,7 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
 
         foreach (array_slice($pending, 0, self::LIMIT) as $uid) {
             $result = $fetcher->fetchOne($client, $uid);
+            FormatWarnings::watch($result, $this->settings->folders->unrecognised);
 
             if ($result->outcome === FetchOutcome::Proposed || $result->outcome === FetchOutcome::NoReceipt || PickupNotice::is($result->mail)) {
                 $client->move($uid, $inbox);
@@ -577,6 +579,54 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
         usort($mails, static fn (MailMessage $a, MailMessage $b): int => $b->date <=> $a->date);
 
         return array_slice($mails, 0, $limit);
+    }
+
+    /**
+     * How many mails wait in the inbox and in «Nicht erkannt», with sender, subject and date of the newest — for the nightly
+     * check (Stefan, 2026-12-18: «beim Nightly Check auch das Postfach mitchecken und die Ordner nicht erkannt»). Reads
+     * headers only: nothing is moved and nothing is marked read.
+     *
+     * @return array<string, array{folder: string, count: int, newest: list<array{sender: string, subject: string, date: string}>}>
+     * @throws ImapException
+     */
+    public function waiting(int $max): array
+    {
+        $client = $this->connect();
+        $report = [];
+
+        try {
+            $folders = $client->folders();
+
+            foreach (['inbox' => $this->settings->folders->inbox, 'unrecognised' => $this->settings->folders->unrecognised] as $key => $name) {
+                $folder = FolderPlan::onServer($name, $client->delimiter());
+
+                if ($key !== 'inbox' && ! in_array($folder, $folders, true)) {
+                    continue;
+                }
+
+                $status = $client->select($folder);
+                $report[$key] = ['folder' => $name, 'count' => $status->messageCount, 'newest' => $status->messageCount === 0 ? []
+                    : array_map(self::headerLine(...), $client->newestHeaders($max))];
+            }
+        } finally {
+            $client->logout();
+        }
+
+        return $report;
+    }
+
+    /** @return array{sender: string, subject: string, date: string} */
+    private static function headerLine(string $raw): array
+    {
+        $fields = iconv_mime_decode_headers($raw, ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8') ?: [];
+        $text = static fn (string $name): string => trim((string) (is_array($fields[$name] ?? null) ? reset($fields[$name]) : ($fields[$name] ?? '')));
+        $date = strtotime($text('Date'));
+
+        return [
+            'sender'  => $text('From'),
+            'subject' => $text('Subject'),
+            'date'    => $date === false ? $text('Date') : wp_date('Y-m-d H:i', $date),
+        ];
     }
 
     /** @throws ImapException */

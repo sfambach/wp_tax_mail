@@ -249,6 +249,31 @@ final class ImapClient
         return $headers;
     }
 
+    /**
+     * «From», «Subject» and «Date» of the newest $max mails in the selected folder, newest first — for a report that
+     * names mails without fetching a body.
+     *
+     * @return list<string> raw header blocks
+     */
+    public function newestHeaders(int $max): array
+    {
+        $uids = array_slice($this->uidsAfter(0), -$max);
+
+        if ($uids === []) {
+            return [];
+        }
+
+        $headers = [];
+
+        foreach ($this->command(sprintf('UID FETCH %s (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])', implode(',', $uids))) as $response) {
+            if ($response->literals !== [] && preg_match('/^\d+ FETCH /i', $response->text) === 1) {
+                $headers[] = $response->literals[0];
+            }
+        }
+
+        return array_reverse($headers);
+    }
+
     public function move(int $uid, string $folder): void
     {
         $target = self::quote(self::encodeFolderName($folder));

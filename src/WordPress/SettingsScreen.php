@@ -29,6 +29,8 @@ final class SettingsScreen
             $html .= '<div class="notice notice-warning"><p>' . esc_html(sprintf(__('Last problem: %s', 'taxmail'), $failure)) . '</p></div>';
         }
 
+        $html .= FormatWarningsScreen::section();
+
         $html .= '<p>' . sprintf(
             /* translators: %s: link to the modeller's inbox */
             esc_html__('Proposals, fetching, the backlog, «fetch an order» and starting over are on the page %s of the Taxonomy Modeller.', 'taxmail'),
