@@ -15,6 +15,7 @@ use TaxMail\Core\Mailbox\CarrierNotice;
 use TaxMail\Core\Mailbox\ConnectionCheck;
 use TaxMail\Core\Mailbox\FolderPlan;
 use TaxMail\Core\Mailbox\NonOrderSort;
+use TaxMail\Core\Mailbox\PaymentReminder;
 use TaxMail\Core\Mailbox\PickupNotice;
 use TaxMail\Core\Mailbox\PickupRescue;
 use TaxMail\Core\Mailbox\SenderTally;
@@ -133,7 +134,12 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
             $this->ensureRuleFolders($client);
 
             foreach ((new MailFetcher($registry))->fetch($client, $lastUid, self::LIMIT) as $result) {
-                $target = $this->tookLabel($result) ? $this->settings->folders->imported : $this->sortTarget($result, $this->outcomeFolder($result->outcome));
+                // A payment reminder never leaves the inbox, even when a shop's reader knows it (2026-12-19).
+                $target = match (true) {
+                    PaymentReminder::is($result->mail) => null,
+                    $this->tookLabel($result)          => $this->settings->folders->imported,
+                    default                            => $this->sortTarget($result, $this->outcomeFolder($result->outcome)),
+                };
                 FormatWarnings::watch($result, $target ?? $this->settings->folders->inbox);
 
                 if ($target === null && $result->outcome === FetchOutcome::Proposed && $result->proposal !== null) {
@@ -248,7 +254,7 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
             $result = $fetcher->fetchOne($client, $uid);
             FormatWarnings::watch($result, $this->settings->folders->unrecognised);
 
-            if ($result->outcome === FetchOutcome::Proposed || $result->outcome === FetchOutcome::NoReceipt || PickupNotice::is($result->mail)) {
+            if ($result->outcome === FetchOutcome::Proposed || $result->outcome === FetchOutcome::NoReceipt || PickupNotice::is($result->mail) || PaymentReminder::is($result->mail)) {
                 $client->move($uid, $inbox);
             } elseif ($result->outcome === FetchOutcome::Unrecognised && CarrierNotice::is($result->mail)) {
                 $client->move($uid, $discarded);
@@ -364,7 +370,10 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
             $notices = $result->outcome === FetchOutcome::Proposed && $result->proposals !== [] && array_filter($result->proposals, static fn (OrderProposal $proposal): bool
                 => $proposal->numberMissing && in_array($proposal->kind, [ProposalKind::Shipped, ProposalKind::Delivered], true) && ! $known($proposal)) === $result->proposals;
 
-            if ($this->tookLabel($result)) {
+            if (PaymentReminder::is($result->mail)) {
+                // Stays in the inbox whatever reads it (2026-12-19); what it offers is still offered.
+                array_push($proposals, ...$offered);
+            } elseif ($this->tookLabel($result)) {
                 $client->move($uid, $imported);
             } elseif ($result->outcome === FetchOutcome::Proposed && $result->proposals !== [] && array_filter($result->proposals, $known) === $result->proposals) {
                 $client->move($uid, $imported);
@@ -513,7 +522,11 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
                     ? (int) ($evidence['uid'] ?? 0)
                     : ($messageId !== '' ? $client->uidByMessageId($messageId) : null);
 
-                if ($uid !== null && $uid > 0 && $client->canMove()) {
+                // A payment reminder stays in the inbox whether its proposal is taken or discarded (2026-12-19).
+                $reminder = $uid !== null && $uid > 0
+                    && PaymentReminder::is((new MimeParser())->parse($uid, $client->fetchRaw($uid)));
+
+                if ($uid !== null && $uid > 0 && ! $reminder && $client->canMove()) {
                     $client->move($uid, FolderPlan::onServer($folder, $client->delimiter()));
                 }
             } finally {
