@@ -15,11 +15,13 @@ final class PaymentReminder
 {
     /** A space, a hyphen or nothing between the halves. */
     private const PATTERN = '/zahlungs[\s\-]?erinnerung/iu';
+    private const INVISIBLE = '/[\x{00AD}\x{200B}-\x{200D}\x{2060}\x{FEFF}\x{2011}]/u';
 
     public static function is(MailMessage $mail): bool
     {
         foreach ([$mail->subject, $mail->text, html_entity_decode(strip_tags($mail->html), ENT_QUOTES | ENT_HTML5, 'UTF-8')] as $part) {
-            if (preg_match(self::PATTERN, $part) === 1) {
+            // Soft hyphens, zero-width characters and the non-breaking hyphen split the word unseen (&shy; in HTML).
+            if (preg_match(self::PATTERN, (string) preg_replace(self::INVISIBLE, '', $part)) === 1) {
                 return true;
             }
         }

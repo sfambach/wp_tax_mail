@@ -27,6 +27,15 @@ final class PaymentReminderTest extends TestCase
         self::assertTrue(PaymentReminder::is((new MimeParser())->parse(1, $raw)));
     }
 
+    public function testHiddenHyphensDoNotHideIt(): void
+    {
+        $raw = "From: shop@example.de\r\nSubject: Ihre Rechnung\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Zahlungs&shy;erinnerung</p>\r\n";
+
+        self::assertTrue(PaymentReminder::is((new MimeParser())->parse(1, $raw)));
+        self::assertTrue(PaymentReminder::is(self::mail('Zahlungs' . "\u{2011}" . 'erinnerung', 'Hallo')));
+        self::assertTrue(PaymentReminder::is(self::mail('Ihre Rechnung', 'Zahlungs' . "\u{200B}" . 'erinnerung')));
+    }
+
     public function testOtherMailIsNone(): void
     {
         self::assertFalse(PaymentReminder::is(self::mail('Zahlung erhalten', 'Danke für Ihre Zahlung.')));
