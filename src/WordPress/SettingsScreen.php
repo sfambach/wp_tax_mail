@@ -83,7 +83,7 @@ final class SettingsScreen
         delete_transient(Plugin::SAMPLES_DONE . get_current_user_id());
 
         if (is_string($done)) {
-            $html .= '<div class="notice notice-success inline"><p>' . esc_html($done) . '</p></div>';
+            $html .= '<div class="notice notice-success"><p>' . esc_html($done) . '</p></div>';
         }
 
         if (SampleMails::count() > 0) {
