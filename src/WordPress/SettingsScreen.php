@@ -39,7 +39,7 @@ final class SettingsScreen
 
         // ⚠️ *D-1006: «jede anbindung wird ein api modul … in mail bleibt nur noch mail und postfach einstellungen». Which
         // shops are read is which shop modules are active; this list only says so.*
-        $html .= '<h2>' . esc_html__('Shop modules reading this mailbox', 'taxmail') . '</h2><p>'
+        $html .= \Taxmod\WordPress\Admin\Screen::title(__('Shop modules reading this mailbox', 'taxmail')) . '<p>'
             . ($registry->all() === []
                 ? esc_html__('None is active, so no mails are fetched. Activate a shop module such as «Taxmod Amazon».', 'taxmail')
                 : esc_html(implode(', ', array_map(static fn ($parser): string => $parser->shopName(), $registry->all()))))
@@ -48,7 +48,7 @@ final class SettingsScreen
         $html .= $this->rules($settings, $sendersFailure);
         $html .= self::export();
 
-        $html .= '<h2>' . esc_html__('Folders', 'taxmail') . '</h2>';
+        $html .= \Taxmod\WordPress\Admin\Screen::title(__('Folders', 'taxmail'));
         $rows = [];
 
         foreach ([
@@ -66,7 +66,7 @@ final class SettingsScreen
     /** The sorting rules (D-949) as one line each, and beside them the senders counted in the inbox. */
     private function rules(Settings $settings, string $sendersFailure): string
     {
-        $html = '<h2>' . esc_html__('Sorting rules', 'taxmail') . '</h2><p>'
+        $html = \Taxmod\WordPress\Admin\Screen::title(__('Sorting rules', 'taxmail')) . '<p>'
             . esc_html__('One rule per line: sender | subject | folder. Sender and subject are pieces of text, one of them may stay empty. «Verworfen» and «Nicht erkannt» mean the folders below; any other name is a folder of your own, created when needed. Rules only sort mails that are no order; shop mails without an order (advertising, your own sales) go to «Verworfen» anyway. Nothing is ever deleted.', 'taxmail')
             . '</p><p><label for="taxmail-rules" class="screen-reader-text">' . esc_html__('Sorting rules', 'taxmail') . '</label>'
             . ListPage::field(InputKind::LongText, 'rules', $settings->rules->toText(), ['id' => 'taxmail-rules', 'rows' => 8, 'columns' => 80, 'placeholder' => "newsletter@shop.example | | Verworfen\n| Ihr Paket | Taxmod/Versand"]) . '</p>';
@@ -116,7 +116,7 @@ final class SettingsScreen
      */
     private static function export(): string
     {
-        $html = '<h2>' . esc_html__('Amazon order history', 'taxmail') . '</h2><p>'
+        $html = \Taxmod\WordPress\Admin\Screen::title(__('Amazon order history', 'taxmail')) . '<p>'
             . esc_html__('For the orders from before the mails: in Amazon, «Meine Daten anfordern», then upload «Order History.csv» from the archive. Each fetch hands the next 100 orders to the inbox; cancelled orders are left out. Addresses and payment data in the file are not kept.', 'taxmail')
             . '</p>';
         $done = get_transient(Plugin::EXPORT_DONE . get_current_user_id());
