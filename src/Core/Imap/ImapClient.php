@@ -274,6 +274,33 @@ final class ImapClient
         return array_reverse($headers);
     }
 
+    /**
+     * Stage 2.0 item 50: «From», «Subject» and «Date» of the newest $max mails in the selected folder by their UID, newest
+     * first — for the mailbox page, which moves and downloads a mail by its UID. Headers only: nothing is marked read.
+     *
+     * @return array<int, string> uid → raw header block
+     */
+    public function newestHeadersByUid(int $max): array
+    {
+        $uids = array_slice($this->uidsAfter(0), -$max);
+
+        if ($uids === []) {
+            return [];
+        }
+
+        $headers = [];
+
+        foreach ($this->command(sprintf('UID FETCH %s (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])', implode(',', $uids))) as $response) {
+            if ($response->literals !== [] && preg_match('/^\d+ FETCH \(.*?\bUID (\d+)/i', $response->text, $match) === 1) {
+                $headers[(int) $match[1]] = $response->literals[0];
+            }
+        }
+
+        krsort($headers);
+
+        return $headers;
+    }
+
     public function move(int $uid, string $folder): void
     {
         $target = self::quote(self::encodeFolderName($folder));

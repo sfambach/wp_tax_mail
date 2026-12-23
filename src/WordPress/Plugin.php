@@ -103,7 +103,12 @@ final class Plugin
             add_action('admin_post_taxmail_export', ListPage::acting($plugin->handleExport(...), self::tabUrl()));
             add_action('admin_post_taxmail_export_delete', ListPage::acting($plugin->handleExportDelete(...), self::tabUrl()));
             add_action('admin_post_' . FormatWarningsScreen::CLEAR, ListPage::acting($plugin->handleWarningsClear(...), self::tabUrl()));
+            // Stage 2.0 item 50: built when the act runs, not at load (N28).
+            add_action('admin_post_' . MailboxPage::MOVE, static fn () => ListPage::acting(MailboxPage::handleMove(...), MailboxPage::url())());
+            add_action('admin_post_' . MailboxPage::EML, [MailboxPage::class, 'handleEml']);
         }
+        // Stage 2.0 item 50: the mailbox as a page of the logistics, under «Einkauf».
+        add_filter('taxmod_logistics_pages', static fn (mixed $pages): array => [...(is_array($pages) ? $pages : []), MailboxPage::entry()]);
         add_action('admin_footer', self::exportForm(...));
         add_action('admin_notices', FormatWarningsScreen::notice(...));
         // The logistics pages hide notices (design 7.3): there the warning is a tile of the cockpit's «what is due».
