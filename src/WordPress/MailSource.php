@@ -628,6 +628,92 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
         return $report;
     }
 
+    /**
+     * Stage 2.0 item 50: the folders the mailbox page shows — the inbox, the plan's folders and those the sorting rules
+     * fill, as far as they stand on the server.
+     *
+     * @return list<string> written with «/»
+     * @throws ImapException
+     */
+    public function shownFolders(): array
+    {
+        $client = $this->connect();
+
+        try {
+            $there = $client->folders();
+            $plan  = $this->settings->folders;
+
+            return array_values(array_unique(array_filter([$plan->inbox, ...$plan->targets(), ...$this->settings->rules->folders($plan)],
+                static fn (string $name): bool => $name === $plan->inbox || in_array(FolderPlan::onServer($name, $client->delimiter()), $there, true))));
+        } finally {
+            $client->logout();
+        }
+    }
+
+    /**
+     * Stage 2.0 item 50: the newest mails of one folder by UID, headers only — nothing is moved or marked read.
+     *
+     * @return array{count: int, mails: array<int, array{sender: string, subject: string, date: string}>}
+     * @throws ImapException
+     */
+    public function folderMails(string $folder, int $max): array
+    {
+        $client = $this->connect();
+
+        try {
+            $status = $client->select(FolderPlan::onServer($folder, $client->delimiter()));
+
+            return ['count' => $status->messageCount, 'mails' => $status->messageCount === 0 ? [] : array_map(self::headerLine(...), $client->newestHeadersByUid($max))];
+        } finally {
+            $client->logout();
+        }
+    }
+
+    /**
+     * Stage 2.0 item 50 (Stefan 18.12. «Mail als Datei herunterladen»): one mail as it lies on the server, for an .eml file.
+     *
+     * @throws ImapException
+     */
+    public function rawMail(string $folder, int $uid): string
+    {
+        $client = $this->connect();
+
+        try {
+            $client->select(FolderPlan::onServer($folder, $client->delimiter()));
+
+            return $client->fetchRaw($uid);
+        } finally {
+            $client->logout();
+        }
+    }
+
+    /**
+     * Stage 2.0 item 50 (Stefan 18.12. «zurückverschieben»): mails of a folder back into the inbox, where the next fetch reads
+     * them again.
+     *
+     * @param list<int> $uids
+     * @return int how many were moved
+     * @throws ImapException
+     */
+    public function moveToInbox(string $folder, array $uids): int
+    {
+        $client = $this->connect();
+        $moved  = 0;
+
+        try {
+            $client->select(FolderPlan::onServer($folder, $client->delimiter()));
+
+            foreach ($uids as $uid) {
+                $client->move($uid, FolderPlan::onServer($this->settings->folders->inbox, $client->delimiter()));
+                ++$moved;
+            }
+        } finally {
+            $client->logout();
+        }
+
+        return $moved;
+    }
+
     /** @return array{sender: string, subject: string, date: string} */
     private static function headerLine(string $raw): array
     {
