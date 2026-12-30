@@ -19,6 +19,7 @@ require rtrim($wordpress, '/') . '/wp-load.php';
 require_once ABSPATH . 'wp-admin/includes/admin.php';
 
 use TaxMail\WordPress\MailboxPage;
+use Taxmod\WordPress\Admin\StatusBar;
 use TaxMail\WordPress\Settings;
 
 wp_set_current_user(1);
@@ -33,6 +34,10 @@ $pages = array_values(array_filter((array) apply_filters('taxmod_logistics_pages
 $pruefe(count($pages) === 1, 'the mailbox is one page of the logistics');
 $pruefe(($pages[0]['area'] ?? '') === 'purchasing' && ($pages[0]['capability'] ?? '') === MailboxPage::RIGHT, 'under «Einkauf», with the purchase right');
 $pruefe(has_action('admin_post_' . MailboxPage::MOVE) !== false && has_action('admin_post_' . MailboxPage::EML) !== false, 'its acts «Back to inbox» and «.eml» are registered');
+
+$tabs = StatusBar::views(MailboxPage::tabs(['INBOX', 'Bestellt', 'Erledigt'], 'INBOX', 'Bestellt', 13), 'Bestellt', static fn (string $n): string => 'https://example.test/?ordner=' . $n);
+// Stefan 30.12.2026: the tabs read «o (0)», «a (0)» — one letter of the folder name each.
+$pruefe(str_contains($tabs, '?ordner=Bestellt">Bestellt <span class="count">(13)</span>') && str_contains($tabs, '?ordner=INBOX">' . esc_html__('Inbox', 'taxmail') . '</a>') && str_contains($tabs, '>Erledigt</a>'), 'the folder tabs carry the whole folder name, link to their folder, the open one with its count');
 
 if (Settings::credentials() === null) {
     $html = (new MailboxPage())->render();

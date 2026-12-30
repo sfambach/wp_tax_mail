@@ -81,12 +81,6 @@ final class MailboxPage
             return '<div class="notice notice-error"><p>' . esc_html(sprintf(__('The mailbox could not be read: %s', 'taxmail'), $e->getMessage())) . '</p></div>';
         }
 
-        $tabs  = [];
-
-        foreach ($folders as $name) {
-            $tabs[$name] = $name === $inbox ? __('Inbox', 'taxmail') : $name;
-        }
-
         $form  = 'taxmail-mailbox';
         $back  = $folder !== $inbox;
         $rows  = [];
@@ -111,9 +105,22 @@ final class MailboxPage
                 . '<input type="hidden" form="' . esc_attr($form) . '" name="ordner" value="' . esc_attr($folder) . '">'
             : '<p class="description">' . esc_html($count) . '</p>';
 
-        $this->views = StatusBar::views($tabs, $folder, static fn (string $name): string => self::url(['ordner' => $name]));
+        $this->views = StatusBar::views(self::tabs($folders, $inbox, $folder, (int) $read['count']), $folder, static fn (string $name): string => self::url(['ordner' => $name]));
 
         return $this->notice() . $bar . Table::plain($columns, $rows, __('No mails in this folder.', 'taxmail'), $back ? 'taxmod-ticks' : '');
+    }
+
+    /**
+     * The folders as tabs for StatusBar::views: a list of [slug, label, count], the open folder with its count.
+     * Stefan 30.12.2026 (screenshot, tabs «o (0)», «a (0)»): given name => label, views read one letter of each string as slug,
+     * label and count, so every tab said one letter and linked nowhere.
+     *
+     * @param list<string> $folders
+     * @return list<array{0: string, 1: string, 2?: int}>
+     */
+    public static function tabs(array $folders, string $inbox, string $open, int $count): array
+    {
+        return array_map(static fn (string $name): array => [$name, $name === $inbox ? __('Inbox', 'taxmail') : $name] + ($name === $open ? [2 => $count] : []), array_values($folders));
     }
 
     private function notice(): string
