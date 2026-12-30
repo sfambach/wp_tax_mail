@@ -110,7 +110,8 @@ final class ImapClient
      */
     public function uidsContaining(string $text): array
     {
-        return $this->uidsWhere('TEXT ' . self::quote($text));
+        // Review 30.12.2026: a word with umlauts («Bestätigung») needs the charset named, or the server may refuse or miss it.
+        return $this->uidsWhere((preg_match('/[^\x20-\x7e]/', $text) === 1 ? 'CHARSET UTF-8 ' : '') . 'TEXT ' . self::quote($text));
     }
 
     /**
@@ -282,15 +283,25 @@ final class ImapClient
      */
     public function newestHeadersByUid(int $max): array
     {
-        $uids = array_slice($this->uidsAfter(0), -$max);
+        return $this->headersByUid(array_slice($this->uidsAfter(0), -$max));
+    }
 
+    /**
+     * «From», «Subject», «Date» and «Message-ID» of these mails of the selected folder, newest first — for the mailbox page
+     * (Stefan 30.12.2026: which order a mail belongs to is found by its Message-ID). Headers only: nothing is marked read.
+     *
+     * @param list<int> $uids
+     * @return array<int, string> uid → raw header block
+     */
+    public function headersByUid(array $uids): array
+    {
         if ($uids === []) {
             return [];
         }
 
         $headers = [];
 
-        foreach ($this->command(sprintf('UID FETCH %s (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])', implode(',', $uids))) as $response) {
+        foreach ($this->command(sprintf('UID FETCH %s (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE MESSAGE-ID)])', implode(',', array_map('intval', $uids)))) as $response) {
             if ($response->literals !== [] && preg_match('/^\d+ FETCH \(.*?\bUID (\d+)/i', $response->text, $match) === 1) {
                 $headers[(int) $match[1]] = $response->literals[0];
             }

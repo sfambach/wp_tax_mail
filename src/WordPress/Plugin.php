@@ -39,6 +39,9 @@ final class Plugin
     // Screen::title since 0.2.438 (wp-taxonomy-modeler#892).
     public const MIN_MODELLER = '0.2.438';
 
+    /** The modeller that reads the inbox rows of a mail (InboxTable::byEvidence, Modeller #1090) — the mailbox's «Gehört zu» (D-1422). */
+    public const ORDERS_MODELLER = '1.9.30';
+
 
 
     /** Why the last sender count failed, for the redirect — per user, ten minutes. */
@@ -106,6 +109,8 @@ final class Plugin
             // Stage 2.0 item 50: built when the act runs, not at load (N28).
             add_action('admin_post_' . MailboxPage::MOVE, static fn () => ListPage::acting(MailboxPage::handleMove(...), MailboxPage::url())());
             add_action('admin_post_' . MailboxPage::EML, [MailboxPage::class, 'handleEml']);
+            add_action('admin_post_' . MailboxPage::DISCARD, static fn () => ListPage::acting(MailboxPage::handleDiscard(...), MailboxPage::url())());
+            add_action('admin_post_' . MailboxPage::READ, static fn () => ListPage::acting(MailboxPage::handleRead(...), MailboxPage::url())());
         }
         // Stage 2.0 item 50: the mailbox as a page of the logistics, under «Einkauf».
         add_filter('taxmod_logistics_pages', static fn (mixed $pages): array => [...(is_array($pages) ? $pages : []), MailboxPage::entry()]);
