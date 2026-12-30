@@ -63,13 +63,31 @@ final class SettingsScreen
         return $html . ListPage::settings($rows);
     }
 
+    /** Stefan 30.12.2026 «Händler zuordnen» (mailbox, «Nicht erkannt»): the sender's line is added below the rules, saved only with them. */
+    private static function rulesText(Settings $settings): string
+    {
+        $sender = sanitize_text_field(wp_unslash((string) ($_GET[MailboxPage::RULE] ?? '')));
+        $text   = $settings->rules->toText();
+
+        return $sender === '' ? $text : rtrim($text) . ($text === '' ? '' : "\n") . $sender . ' | | ';
+    }
+
+    private static function ruleHint(): string
+    {
+        $sender = sanitize_text_field(wp_unslash((string) ($_GET[MailboxPage::RULE] ?? '')));
+
+        /* translators: %s: the sender's address */
+        return $sender === '' ? '' : '<strong>' . esc_html(sprintf(__('A line for %s stands at the end: add the folder (or a subject) and save. A shop that needs a reader of its own is a task for its module.', 'taxmail'), $sender)) . '</strong><br>';
+    }
+
     /** The sorting rules (D-949) as one line each, and beside them the senders counted in the inbox. */
     private function rules(Settings $settings, string $sendersFailure): string
     {
         $html = \Taxmod\WordPress\Admin\Screen::title(__('Sorting rules', 'taxmail')) . '<p>'
             . esc_html__('One rule per line: sender | subject | folder. Sender and subject are pieces of text, one of them may stay empty. «Verworfen» and «Nicht erkannt» mean the folders below; any other name is a folder of your own, created when needed. Rules only sort mails that are no order; shop mails without an order (advertising, your own sales) go to «Verworfen» anyway. Nothing is ever deleted.', 'taxmail')
             . '</p><p><label for="taxmail-rules" class="screen-reader-text">' . esc_html__('Sorting rules', 'taxmail') . '</label>'
-            . ListPage::field(InputKind::LongText, 'rules', $settings->rules->toText(), ['id' => 'taxmail-rules', 'rows' => 8, 'columns' => 80, 'placeholder' => "newsletter@shop.example | | Verworfen\n| Ihr Paket | Taxmod/Versand"]) . '</p>';
+            . self::ruleHint()
+            . ListPage::field(InputKind::LongText, 'rules', self::rulesText($settings), ['id' => 'taxmail-rules', 'rows' => 8, 'columns' => 80, 'placeholder' => "newsletter@shop.example | | Verworfen\n| Ihr Paket | Taxmod/Versand"]) . '</p>';
 
         $html .= '<p>' . esc_html__('«Count senders» counts who sent the mails in the inbox, as a help for the rules. Nothing is moved.', 'taxmail')
             . ' ' . self::actionLink('taxmail_senders', __('Count senders', 'taxmail')) . '</p>';

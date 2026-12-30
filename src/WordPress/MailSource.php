@@ -651,22 +651,68 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
     }
 
     /**
-     * Stage 2.0 item 50: the newest mails of one folder by UID, headers only — nothing is moved or marked read.
+     * Stefan 30.12.2026 (card «Postfach so umbauen wie im Bild», «Ja, wie im Bild»): everything the mailbox page draws, in one
+     * login — the folders shown, how many mails each holds, and the newest mails of the open one (or those that contain
+     * $search, which the server finds). Headers only: nothing is moved or marked read.
      *
-     * @return array{count: int, mails: array<int, array{sender: string, subject: string, date: string}>}
+     * @return array{folders: list<string>, counts: array<string, int>, folder: string, mails: array<int, array{sender: string, address: string, subject: string, date: string, message_id: string}>}
      * @throws ImapException
      */
-    public function folderMails(string $folder, int $max): array
+    public function overview(string $asked, int $max, string $search = ''): array
     {
         $client = $this->connect();
 
         try {
-            $status = $client->select(FolderPlan::onServer($folder, $client->delimiter()));
+            $there   = $client->folders();
+            $plan    = $this->settings->folders;
+            $folders = array_values(array_unique(array_filter([$plan->inbox, ...$plan->targets(), ...$this->settings->rules->folders($plan)],
+                static fn (string $name): bool => $name === $plan->inbox || in_array(FolderPlan::onServer($name, $client->delimiter()), $there, true))));
+            $folder  = in_array($asked, $folders, true) ? $asked : $plan->inbox;
+            $counts  = [];
 
-            return ['count' => $status->messageCount, 'mails' => $status->messageCount === 0 ? [] : array_map(self::headerLine(...), $client->newestHeadersByUid($max))];
+            foreach ($folders as $name) {
+                if ($name !== $folder) {
+                    $counts[$name] = $client->select(FolderPlan::onServer($name, $client->delimiter()))->messageCount;
+                }
+            }
+
+            // The open folder last, so it stays selected for its mails.
+            $counts[$folder] = $client->select(FolderPlan::onServer($folder, $client->delimiter()))->messageCount;
+            $uids            = $search === '' ? array_slice($client->uidsAfter(0), -$max) : array_slice($client->uidsContaining($search), -$max);
+
+            return ['folders' => $folders, 'counts' => $counts, 'folder' => $folder,
+                'mails' => $counts[$folder] === 0 ? [] : array_map(self::headerLine(...), $client->headersByUid($uids))];
         } finally {
             $client->logout();
         }
+    }
+
+    /**
+     * Stefan 30.12.2026 «Jetzt lesen»: one mail of the inbox read now by the shop readers, as the fetch would read it — its
+     * proposals for the modeller's inbox, which keeps one per Message-ID. Nothing is moved.
+     *
+     * @throws ImapException
+     */
+    public function readOne(int $uid): FetchBatch
+    {
+        return $this->locked(function (ImapClient $client) use ($uid): FetchBatch {
+            $status = $client->select($this->settings->folders->inbox);
+            $result = (new MailFetcher(Plugin::registry()))->fetchOne($client, $uid);
+
+            return new FetchBatch($result->outcome === FetchOutcome::Proposed && $result->proposal !== null ? $this->incoming($result, $status->uidValidity) : [], null);
+        });
+    }
+
+    /**
+     * Stefan 30.12.2026 «Verwerfen»: mails of a folder into «Verworfen». Nothing is deleted; «Zurück in Posteingang» brings them back.
+     *
+     * @param list<int> $uids
+     * @return int how many were moved
+     * @throws ImapException
+     */
+    public function discard(string $folder, array $uids): int
+    {
+        return $this->moveAll($folder, $uids, $this->settings->folders->discarded);
     }
 
     /**
@@ -697,6 +743,15 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
      */
     public function moveToInbox(string $folder, array $uids): int
     {
+        return $this->moveAll($folder, $uids, $this->settings->folders->inbox);
+    }
+
+    /**
+     * @param list<int> $uids
+     * @throws ImapException
+     */
+    private function moveAll(string $folder, array $uids, string $target): int
+    {
         $client = $this->connect();
         $moved  = 0;
 
@@ -704,7 +759,7 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
             $client->select(FolderPlan::onServer($folder, $client->delimiter()));
 
             foreach ($uids as $uid) {
-                $client->move($uid, FolderPlan::onServer($this->settings->folders->inbox, $client->delimiter()));
+                $client->move($uid, FolderPlan::onServer($target, $client->delimiter()));
                 ++$moved;
             }
         } finally {
@@ -714,7 +769,7 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
         return $moved;
     }
 
-    /** @return array{sender: string, subject: string, date: string} */
+    /** @return array{sender: string, address: string, subject: string, date: string, message_id: string} */
     private static function headerLine(string $raw): array
     {
         $fields = iconv_mime_decode_headers($raw, ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8') ?: [];
@@ -722,9 +777,11 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
         $date = strtotime($text('Date'));
 
         return [
-            'sender'  => $text('From'),
-            'subject' => $text('Subject'),
-            'date'    => $date === false ? $text('Date') : wp_date('Y-m-d H:i', $date),
+            'sender'     => $text('From'),
+            'address'    => preg_match('/<([^>]+)>/', $text('From'), $address) === 1 ? strtolower($address[1]) : strtolower($text('From')),
+            'subject'    => $text('Subject'),
+            'date'       => $date === false ? $text('Date') : wp_date('Y-m-d H:i', $date),
+            'message_id' => $text('Message-ID'),
         ];
     }
 

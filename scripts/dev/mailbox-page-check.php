@@ -19,7 +19,6 @@ require rtrim($wordpress, '/') . '/wp-load.php';
 require_once ABSPATH . 'wp-admin/includes/admin.php';
 
 use TaxMail\WordPress\MailboxPage;
-use Taxmod\WordPress\Admin\StatusBar;
 use TaxMail\WordPress\Settings;
 
 wp_set_current_user(1);
@@ -35,9 +34,35 @@ $pruefe(count($pages) === 1, 'the mailbox is one page of the logistics');
 $pruefe(($pages[0]['area'] ?? '') === 'purchasing' && ($pages[0]['capability'] ?? '') === MailboxPage::RIGHT, 'under «Einkauf», with the purchase right');
 $pruefe(has_action('admin_post_' . MailboxPage::MOVE) !== false && has_action('admin_post_' . MailboxPage::EML) !== false, 'its acts «Back to inbox» and «.eml» are registered');
 
-$tabs = StatusBar::views(MailboxPage::tabs(['INBOX', 'Bestellt', 'Erledigt'], 'INBOX', 'Bestellt', 13), 'Bestellt', static fn (string $n): string => 'https://example.test/?ordner=' . $n);
-// Stefan 30.12.2026: the tabs read «o (0)», «a (0)» — one letter of the folder name each.
-$pruefe(str_contains($tabs, '?ordner=Bestellt">Bestellt <span class="count">(13)</span>') && str_contains($tabs, '?ordner=INBOX">' . esc_html__('Inbox', 'taxmail') . '</a>') && str_contains($tabs, '>Erledigt</a>'), 'the folder tabs carry the whole folder name, link to their folder, the open one with its count');
+// Stefan 30.12.2026 (card «Postfach so umbauen wie im Bild»): the folders as a process with counts, the rules' folders beside it.
+$plan = new \TaxMail\Core\Mailbox\FolderPlan();
+$bar  = MailboxPage::bar(['INBOX', 'Taxmod/Importiert', 'Taxmod/Verworfen', 'Taxmod/Nicht erkannt', 'Taxmod/Versand'],
+    ['INBOX' => 13, 'Taxmod/Importiert' => 418, 'Taxmod/Verworfen' => 57, 'Taxmod/Nicht erkannt' => 2, 'Taxmod/Versand' => 4], 'Taxmod/Nicht erkannt', $plan);
+$pos  = static fn (string $what): int => (int) strpos($bar, $what);
+$pruefe(str_contains($bar, 'class="taxmod-steps"') && $pos('>' . esc_html__('Inbox', 'taxmail') . '<') < $pos('>' . esc_html__('Not recognised', 'taxmail') . '<')
+    && $pos('>' . esc_html__('Not recognised', 'taxmail') . '<') < $pos('taxmod-steps-ends'), 'Stefan 30.12.: the bar reads Posteingang → Nicht erkannt → Importiert | Verworfen');
+$pruefe(str_contains($bar, 'is-active" href="' . esc_url(MailboxPage::url(['ordner' => 'Taxmod/Nicht erkannt'])) . '" aria-current="step"><span class="taxmod-step-label">' . esc_html__('Not recognised', 'taxmail') . '</span><span class="taxmod-step-count">2</span>')
+    && str_contains($bar, '<span class="taxmod-step-count">418</span>') && str_contains($bar, '<span class="taxmod-step-count">57</span>'), 'every folder carries its count, the open one is marked and links to itself');
+$pruefe(str_contains($bar, 'taxmod-steps-beside') && str_contains($bar, '>Versand <span class="count">(4)</span>'), 'a sorting rule\'s own folder stands beside the process, by its last name, with its count');
+$pruefe(str_contains($bar, esc_html__('Inbox: not read yet · Not recognised: no reader fits, it needs you · Imported and Discarded: done.', 'taxmail')), 'a line says what each folder means');
+
+$haken = static fn (mixed $p): array => [...(is_array($p) ? $p : []), new class implements \Taxmod\Core\Import\Mail\OrderMailParser {
+    public function key(): string { return 'check'; }
+    public function shopName(): string { return 'Checkshop'; }
+    public function recognises(\Taxmod\Core\Import\Mail\MailMessage $mail): bool { return $mail->senderDomain() === 'check.example'; }
+    public function parse(\Taxmod\Core\Import\Mail\MailMessage $mail): \Taxmod\Core\Import\OrderProposal { throw new \RuntimeException('not here'); }
+    public function kinds(): array { return []; }
+    public function version(): string { return '1'; }
+}];
+add_filter('taxmail_parsers', $haken);
+$pruefe(MailboxPage::reader(['address' => 'orders@check.example', 'subject' => 'x']) === 'Checkshop' && MailboxPage::reader(['address' => 'a@nobody.example', 'subject' => 'x']) === '',
+    'the column «Leser» names the reader that knows the sender, none where none does');
+remove_filter('taxmail_parsers', $haken);
+$gehoert = MailboxPage::belongsTo([['platform' => 'AliExpress', 'number' => '8123', 'status' => 'open'], ['platform' => 'Mouser', 'number' => '2614', 'status' => 'imported']]);
+$pruefe(str_contains($gehoert, 'AliExpress 8123') && str_contains($gehoert, esc_html__('open in the inbox', 'taxmail')) && str_contains($gehoert, esc_html__('taken', 'taxmail')) && MailboxPage::belongsTo([]) === '—',
+    'the column «Gehört zu» names each order read from the mail and how far it got, a dash where none');
+$pruefe(has_action('admin_post_' . MailboxPage::DISCARD) !== false && has_action('admin_post_' . MailboxPage::READ) !== false, 'the acts «Verwerfen» and «Jetzt lesen» are registered');
+$pruefe(\TaxMail\WordPress\MailOrders::of([]) === [] && is_array(\TaxMail\WordPress\MailOrders::of(['<nobody@check.example>'])), 'the lookup of a mail\'s orders reads the modeller\'s inbox without failing');
 
 if (Settings::credentials() === null) {
     $html = (new MailboxPage())->render();
