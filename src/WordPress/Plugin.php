@@ -39,6 +39,9 @@ final class Plugin
     // Screen::title since 0.2.438 (wp-taxonomy-modeler#892).
     public const MIN_MODELLER = '0.2.438';
 
+    /** The modeller that reads the inbox rows of a mail (InboxTable::byEvidence, Modeller #1090) — the mailbox's «Gehört zu» (D-1422). */
+    public const ORDERS_MODELLER = '1.9.30';
+
 
 
     /** Why the last sender count failed, for the redirect — per user, ten minutes. */

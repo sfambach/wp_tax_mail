@@ -696,7 +696,7 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
     public function readOne(int $uid): FetchBatch
     {
         return $this->locked(function (ImapClient $client) use ($uid): FetchBatch {
-            $status = $client->select($this->settings->folders->inbox);
+            $status = $client->select(FolderPlan::onServer($this->settings->folders->inbox, $client->delimiter()));
             $result = (new MailFetcher(Plugin::registry()))->fetchOne($client, $uid);
 
             return new FetchBatch($result->outcome === FetchOutcome::Proposed && $result->proposal !== null ? $this->incoming($result, $status->uidValidity) : [], null);

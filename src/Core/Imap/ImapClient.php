@@ -110,7 +110,8 @@ final class ImapClient
      */
     public function uidsContaining(string $text): array
     {
-        return $this->uidsWhere('TEXT ' . self::quote($text));
+        // Review 30.12.2026: a word with umlauts («Bestätigung») needs the charset named, or the server may refuse or miss it.
+        return $this->uidsWhere((preg_match('/[^\x20-\x7e]/', $text) === 1 ? 'CHARSET UTF-8 ' : '') . 'TEXT ' . self::quote($text));
     }
 
     /**
