@@ -75,6 +75,13 @@ final class MailboxPage
     {
         $version = (string) (get_file_data(dirname(__DIR__, 2) . '/wp-tax-mail.php', ['version' => 'Version'])['version'] ?? '');
 
+        $uid = absint($_GET['uid'] ?? 0);
+
+        // Stefan 01.01.2027 («Jetzt für die Detailansicht»): a mail's own page.
+        if ($uid > 0 && Settings::credentials() !== null) {
+            return (new MailDetail())->render(sanitize_text_field(wp_unslash((string) ($_GET['ordner'] ?? ''))), $uid, $version);
+        }
+
         $content = $this->content();
 
         return Screen::list(__('Purchasing', 'taxmail') . ' – ' . __('Mailbox', 'taxmail'), [['html' => $content]], $this->views, $version, __('Logistics', 'taxmail'));
@@ -108,7 +115,7 @@ final class MailboxPage
                 ListPage::field(\Taxmod\Core\Description\InputKind::Tick, 'selected[]', (string) $uid, ['form' => $form, 'label' => __('Select', 'taxmail')]),
                 esc_html($mail['date']),
                 esc_html($mail['sender']),
-                esc_html($mail['subject']),
+                \Taxmod\WordPress\Admin\Link::to(MailDetail::url($folder, $uid), $mail['subject'] === '' ? __('(no subject)', 'taxmail') : $mail['subject']),
                 $reader === '' ? '<span class="taxmod-error">' . esc_html__('none', 'taxmail') . '</span>' : esc_html($reader),
                 self::belongsTo($orders[$mail['message_id']] ?? []),
                 self::actions($folder, $uid, $mail, $reader, isset($orders[$mail['message_id']])),
@@ -186,7 +193,7 @@ final class MailboxPage
     }
 
     /**
-     * The row's buttons: in the inbox «Jetzt lesen» (while the inbox has nothing from it) and «Verwerfen»; in «Nicht erkannt»
+     * The row's buttons: «Ansehen» (the mail's own page, Stefan 01.01.2027); in the inbox «Jetzt lesen» (while the inbox has nothing from it) and «Verwerfen»; in «Nicht erkannt»
      * «Händler zuordnen» and «Verwerfen»; everywhere «.eml». Moving back to the inbox is the bulk action of the done folders.
      *
      * @param array{address: string} $mail
@@ -194,7 +201,7 @@ final class MailboxPage
     private static function actions(string $folder, int $uid, array $mail, string $reader, bool $filed): string
     {
         $plan    = Settings::load()->folders;
-        $buttons = [];
+        $buttons = [ListPage::iconButton('visibility', __('View', 'taxmail'), MailDetail::url($folder, $uid))];
 
         if ($folder === $plan->inbox && $reader !== '' && ! $filed) {
             $buttons[] = self::rowButton(self::READ, $folder, $uid, 'update', __('Read now', 'taxmail'));

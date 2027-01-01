@@ -734,6 +734,34 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
     }
 
     /**
+     * Stefan 01.01.2027 («Jetzt für die Detailansicht»): one mail of a shown folder as it lies on the server, in one login —
+     * the folder checked against those the page shows. BODY.PEEK: the mail stays unread. Null when the folder is none of them.
+     *
+     * @throws ImapException
+     */
+    public function mail(string $folder, int $uid): ?string
+    {
+        $client = $this->connect();
+
+        try {
+            $there = $client->folders();
+            $plan  = $this->settings->folders;
+            $shown = $folder === $plan->inbox || (in_array($folder, [...$plan->targets(), ...$this->settings->rules->folders($plan)], true)
+                && in_array(FolderPlan::onServer($folder, $client->delimiter()), $there, true));
+
+            if (! $shown) {
+                return null;
+            }
+
+            $client->select(FolderPlan::onServer($folder, $client->delimiter()));
+
+            return $client->fetchRaw($uid);
+        } finally {
+            $client->logout();
+        }
+    }
+
+    /**
      * Stage 2.0 item 50 (Stefan 18.12. «zurückverschieben»): mails of a folder back into the inbox, where the next fetch reads
      * them again.
      *
@@ -770,7 +798,7 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
     }
 
     /** @return array{sender: string, address: string, subject: string, date: string, message_id: string} */
-    private static function headerLine(string $raw): array
+    public static function headerLine(string $raw): array
     {
         $fields = iconv_mime_decode_headers($raw, ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8') ?: [];
         $text = static fn (string $name): string => trim((string) (is_array($fields[$name] ?? null) ? reset($fields[$name]) : ($fields[$name] ?? '')));

@@ -109,6 +109,7 @@ final class Plugin
             // Stage 2.0 item 50: built when the act runs, not at load (N28).
             add_action('admin_post_' . MailboxPage::MOVE, static fn () => ListPage::acting(MailboxPage::handleMove(...), MailboxPage::url())());
             add_action('admin_post_' . MailboxPage::EML, [MailboxPage::class, 'handleEml']);
+            add_action('admin_post_' . MailDetail::FILE, [MailDetail::class, 'handleFile']);
             add_action('admin_post_' . MailboxPage::DISCARD, static fn () => ListPage::acting(MailboxPage::handleDiscard(...), MailboxPage::url())());
             add_action('admin_post_' . MailboxPage::READ, static fn () => ListPage::acting(MailboxPage::handleRead(...), MailboxPage::url())());
         }
