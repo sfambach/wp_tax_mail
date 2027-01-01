@@ -204,5 +204,6 @@ return [
         'Mailbox: «%1$s» of %2$s, attached by hand' => 'Postfach: «%1$s» vom %2$s, von Hand angehängt',
         'The papers hang on the order, but the mail could not be moved: %s' => 'Die Belege hängen an der Bestellung, aber die Mail ließ sich nicht verschieben: %s',
         '%1$d paper attached to order %2$s, the mail is in «Imported».' => '%1$d Beleg an Bestellung %2$s gehängt, die Mail liegt in «Importiert».' . "\0" . '%1$d Belege an Bestellung %2$s gehängt, die Mail liegt in «Importiert».',
+        'Mail %s' => 'Mail %s',
     ],
 ];
