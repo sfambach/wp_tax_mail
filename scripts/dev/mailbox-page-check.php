@@ -69,7 +69,7 @@ $raw = "From: Shop <orders@shop.example>\r\nTo: einkauf@fambach.net\r\nSubject: 
     . "Message-ID: <check-detail@shop.example>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n"
     . "--b1\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p onclick=\"steal()\">Danke</p><script>steal()</script><img src=\"https://track.example/p.gif\">\r\n"
     . "--b1\r\nContent-Type: application/pdf; name=\"rechnung.pdf\"\r\nContent-Disposition: attachment; filename=\"rechnung.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\n" . base64_encode('%PDF-1.4 check') . "\r\n--b1--\r\n";
-$detail = (new \TaxMail\WordPress\MailDetail())->page('Taxmod/Nicht erkannt', 42, $raw, '0');
+$detail = (new \TaxMail\WordPress\MailDetail())->page('Taxmod/Nicht erkannt', 42, $raw, '0', [40, 42, 45]);
 $frame  = preg_match('~<iframe[^>]*sandbox="allow-popups allow-popups-to-escape-sandbox"[^>]*srcdoc="([^"]*)"~', $detail, $m) === 1 ? html_entity_decode($m[1]) : '';
 $pruefe(str_contains($detail, 'Bestellbestätigung 4711') && str_contains($detail, 'taxmod-back') && str_contains($detail, 'taxmod-record-head'), 'the mail\'s page: subject as name, the way back, the head');
 $pruefe(str_contains($detail, 'orders@shop.example') && str_contains($detail, 'einkauf@fambach.net') && str_contains($detail, esc_html__('Reader', 'taxmail')), 'the head names sender, receiver and reader');
@@ -79,6 +79,10 @@ $pruefe(! preg_match('~<iframe[^>]*allow-scripts~', $detail) && ! preg_match('~<
 $pruefe(str_contains($detail, esc_html__('Load pictures', 'taxmail')), 'a blocked web picture can be loaded on request');
 $pruefe(str_contains($detail, esc_html(sprintf(__('Attachments (%d)', 'taxmail'), 1))) && str_contains($detail, esc_html__('Recognised', 'taxmail')) && str_contains($detail, esc_html__('Header lines', 'taxmail')), 'the views Inhalt · Text · Anhänge (1) · Erkannt · Kopfzeilen');
 $pruefe(str_contains($detail, esc_html__('Assign to a dealer', 'taxmail')) && str_contains($detail, esc_html__('Discard', 'taxmail')) && str_contains($detail, MailboxPage::EML), '«Nicht erkannt»: Händler zuordnen, Verwerfen, .eml in the bar');
+$pruefe(str_contains($detail, esc_html__('Newer', 'taxmail')) && str_contains($detail, esc_html(\TaxMail\WordPress\MailDetail::url('Taxmod/Nicht erkannt', 45))) && str_contains($detail, esc_html(\TaxMail\WordPress\MailDetail::url('Taxmod/Nicht erkannt', 40))), 'Stefan 01.01. (1+3+4): «Neuere» and «Ältere» lead to the rows above and below');
+$pruefe(str_contains($detail, esc_html__('Save as sample', 'taxmail')) && str_contains($detail, \TaxMail\WordPress\MailDetail::SAMPLE), '«Als Muster speichern» in the bar');
+$pruefe(! \Taxmod\WordPress\Import\ModelGateway::available() || (str_contains($detail, esc_html__('Attach to order', 'taxmail')) && str_contains($detail, 'rechnung.pdf')), '«An Bestellung hängen» opens a dialog naming the PDF kept as paper');
+$pruefe(has_action('admin_post_' . \TaxMail\WordPress\MailDetail::SAMPLE) !== false && has_action('admin_post_' . \TaxMail\WordPress\MailDetail::ATTACH) !== false, 'the acts «Als Muster speichern» and «An Bestellung hängen» are registered');
 $_GET['ansicht'] = 'anhaenge';
 $files = (new \TaxMail\WordPress\MailDetail())->page('Taxmod/Nicht erkannt', 42, $raw, '0');
 $pruefe(str_contains($files, 'rechnung.pdf') && str_contains($files, \TaxMail\WordPress\MailDetail::FILE), 'the attachments view lists the PDF to open');

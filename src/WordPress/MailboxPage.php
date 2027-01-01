@@ -230,6 +230,16 @@ final class MailboxPage
 
     private function notice(): string
     {
+        // Stefan 01.01.2027 («An Bestellung hängen»): the papers now hang on the order, the mail is done.
+        if (isset($_GET['angehaengt'])) {
+            $order = sanitize_text_field(wp_unslash((string) ($_GET['bestellung'] ?? '')));
+            $find  = (string) apply_filters('taxmod_head_scan_url', '');
+            $link  = $find === '' ? esc_html($order) : \Taxmod\WordPress\Admin\Link::to(add_query_arg(\Taxmod\WordPress\Admin\HeadScan::FIELD, rawurlencode((string) preg_replace('~^.*\s~', '', $order)), $find), $order);
+
+            /* translators: 1: number of papers, 2: order (link) */
+            return '<div class="notice notice-success"><p>' . sprintf(esc_html(_n('%1$d paper attached to order %2$s, the mail is in «Imported».', '%1$d papers attached to order %2$s, the mail is in «Imported».', absint($_GET['angehaengt']), 'taxmail')), absint($_GET['angehaengt']), $link) . '</p></div>';
+        }
+
         $moved = isset($_GET['verschoben']) ? absint($_GET['verschoben']) : null;
         $read  = isset($_GET['gelesen']) ? absint($_GET['gelesen']) : null;
 

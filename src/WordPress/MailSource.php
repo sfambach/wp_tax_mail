@@ -735,11 +735,13 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
 
     /**
      * Stefan 01.01.2027 («Jetzt für die Detailansicht»): one mail of a shown folder as it lies on the server, in one login —
-     * the folder checked against those the page shows. BODY.PEEK: the mail stays unread. Null when the folder is none of them.
+     * the folder checked against those the page shows, and the folder's UIDs for «Neuere» / «Ältere». BODY.PEEK: the mail stays
+     * unread. Null when the folder is none of them.
      *
+     * @return array{raw: string, uids: list<int>}|null
      * @throws ImapException
      */
-    public function mail(string $folder, int $uid): ?string
+    public function mail(string $folder, int $uid): ?array
     {
         $client = $this->connect();
 
@@ -755,10 +757,21 @@ final class MailSource implements FetchingSource, BacklogSource, SearchingSource
 
             $client->select(FolderPlan::onServer($folder, $client->delimiter()));
 
-            return $client->fetchRaw($uid);
+            return ['raw' => $client->fetchRaw($uid), 'uids' => $client->uidsAfter(0)];
         } finally {
             $client->logout();
         }
+    }
+
+    /**
+     * Stefan 01.01.2027 («An Bestellung hängen»): mails whose papers now hang on an order are done — into «Importiert».
+     *
+     * @param list<int> $uids
+     * @throws ImapException
+     */
+    public function fileAway(string $folder, array $uids): int
+    {
+        return $this->moveAll($folder, $uids, $this->settings->folders->imported);
     }
 
     /**

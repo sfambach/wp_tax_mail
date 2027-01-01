@@ -36,6 +36,10 @@ final class MailDetail
 {
     public const FILE = 'taxmail_mailbox_file';
 
+    public const ATTACH = 'taxmail_mailbox_attach';
+
+    public const SAMPLE = 'taxmail_mailbox_sample';
+
     /** The views, slug → label. */
     private const VIEWS = ['inhalt', 'text', 'anhaenge', 'erkannt', 'kopf'];
 
@@ -52,13 +56,13 @@ final class MailDetail
         $back = MailboxPage::url(['ordner' => $folder]);
 
         try {
-            $raw = (new MailSource(Settings::load()))->mail($folder, $uid);
+            $read = (new MailSource(Settings::load()))->mail($folder, $uid);
         } catch (ImapException $e) {
-            $raw = null;
+            $read  = null;
             $error = $e->getMessage();
         }
 
-        if ($raw === null) {
+        if ($read === null) {
             return Screen::record(__('Mail', 'taxmail'), [
                 'kind'      => __('Mail', 'taxmail'),
                 'name'      => '',
@@ -71,11 +75,15 @@ final class MailDetail
             ], $version, __('Logistics', 'taxmail'));
         }
 
-        return $this->page($folder, $uid, $raw, $version);
+        return $this->page($folder, $uid, $read['raw'], $version, $read['uids']);
     }
 
-    /** The page of a mail already read from the server — its own step, so a check can draw it without a mailbox. */
-    public function page(string $folder, int $uid, string $raw, string $version): string
+    /**
+     * The page of a mail already read from the server — its own step, so a check can draw it without a mailbox.
+     *
+     * @param list<int> $uids the folder's mails, for «Neuere» / «Ältere»
+     */
+    public function page(string $folder, int $uid, string $raw, string $version, array $uids = []): string
     {
         $back    = MailboxPage::url(['ordner' => $folder]);
         $plan    = Settings::load()->folders;
@@ -112,10 +120,10 @@ final class MailDetail
             'back'      => $back,
             'backLabel' => __('Mailbox', 'taxmail'),
             'head'      => ['facts' => $facts, 'line' => esc_html(sprintf(/* translators: %d: the mail's number on the server */ __('Mail %d', 'taxmail'), $uid))],
-            'bar'       => Bar::buttons([self::acts($folder, $uid, $line, $reader, $orders !== [], $plan)]),
+            'bar'       => Bar::buttons([self::walk($folder, $uid, $uids), self::acts($folder, $uid, $line, $reader, $orders !== [], $plan), self::more($folder, $uid, $mail, $line, $reader)]),
             'views'     => Screen::recordViews(array_map(static fn (string $slug): array => [$slug, $label[$slug]], self::VIEWS), $view,
                 static fn (string $slug): string => self::url($folder, $uid, $slug)),
-            'details'   => match ($view) {
+            'details'   => self::notice() . match ($view) {
                 'text'     => self::text($mail),
                 'anhaenge' => self::files($folder, $uid, $files),
                 'erkannt'  => self::recognised($mail, $folder, $line['address'], $plan),
@@ -123,6 +131,78 @@ final class MailDetail
                 default    => self::content($mail, $folder, $uid),
             },
         ], $version, __('Logistics', 'taxmail'));
+    }
+
+    /**
+     * Stefan 01.01.2027 (card «1+3+4»): «Neuere» and «Ältere» — the rows above and below in the list, without going back to it.
+     *
+     * @param list<int> $uids
+     * @return list<string>
+     */
+    private static function walk(string $folder, int $uid, array $uids): array
+    {
+        $near = MailView::neighbours($uids, $uid);
+
+        return [
+            $near['newer'] === null ? '' : ListPage::button(__('Newer', 'taxmail'), self::url($folder, $near['newer']), icon: 'arrow-left-alt2'),
+            $near['older'] === null ? '' : ListPage::button(__('Older', 'taxmail'), self::url($folder, $near['older']), icon: 'arrow-right-alt2'),
+        ];
+    }
+
+    /**
+     * Stefan 01.01.2027 (card «1+3+4»): «An Bestellung hängen» — the mail's PDFs (else the mail itself) as a record «Rechnung»
+     * linked to an order he names, and the mail into «Importiert»; «Als Muster speichern» — the mail as a sample for a new reader.
+     *
+     * @param array{address: string} $line
+     * @return list<string>
+     */
+    private static function more(string $folder, int $uid, MailMessage $mail, array $line, string $reader): array
+    {
+        $hidden = static fn (string $action): string => '<input type="hidden" name="action" value="' . esc_attr($action) . '"><input type="hidden" name="ordner" value="' . esc_attr($folder) . '">'
+            . '<input type="hidden" name="uid" value="' . esc_attr((string) $uid) . '">' . wp_nonce_field($action, '_wpnonce', true, false);
+        $guess  = self::guess($mail, $reader);
+        $pdfs   = $mail->pdfs();
+        $papers = $pdfs === [] ? esc_html__('The mail has no PDF: the mail itself (.eml) is kept as the paper.', 'taxmail')
+            /* translators: %s: file names */
+            : esc_html(sprintf(__('Kept as papers: %s', 'taxmail'), implode(', ', array_map(static fn ($file): string => $file->fileName, $pdfs))));
+        $body   = '<p><label>' . esc_html__('Shop', 'taxmail') . '<br><input type="text" class="regular-text" name="shop" value="' . esc_attr($guess['shop']) . '" required></label></p>'
+            . '<p><label>' . esc_html__('Order number', 'taxmail') . '<br><input type="text" class="regular-text" name="nummer" value="' . esc_attr($guess['number']) . '" required></label></p>'
+            . '<p class="description">' . $papers . ' ' . esc_html__('The mail then moves to «Imported».', 'taxmail') . '</p>';
+        $attach = '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" class="taxmod-inline">' . $hidden(self::ATTACH)
+            . ListPage::dialogAction('taxmail-attach-' . $uid, __('Attach to order', 'taxmail'), __('Attach to an order', 'taxmail'), $body, 'do', 'attach', __('Attach', 'taxmail'), icon: 'paperclip',
+                tooltip: __('Keep the mail\'s PDF as an invoice record of an order', 'taxmail'), needs: 'nummer', needsTitle: __('Enter the order number first.', 'taxmail'))
+            . '</form>';
+        $sample = '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" class="taxmod-inline">' . $hidden(self::SAMPLE)
+            . ListPage::button(__('Save as sample', 'taxmail'), icon: 'media-text', attributes: ['title' => __('Save the mail as text sample so a reader for this sender can be written', 'taxmail')]) . '</form>';
+
+        return \Taxmod\WordPress\Import\ModelGateway::available() ? [$attach, $sample] : [$sample];
+    }
+
+    /**
+     * Shop and order number for the dialog: what the reader reads, else the reader's shop and a number from the subject.
+     *
+     * @return array{shop: string, number: string}
+     */
+    private static function guess(MailMessage $mail, string $reader): array
+    {
+        $parser = Plugin::registry()->parserFor($mail);
+
+        try {
+            $first = $parser === null ? null : ($parser instanceof MultiOrderMailParser ? ($parser->parseAll($mail)[0] ?? null) : $parser->parse($mail));
+        } catch (\Throwable) {
+            $first = null;
+        }
+
+        if ($first !== null && ! $first->numberMissing && $first->orderNumber !== '') {
+            return ['shop' => $first->platform, 'number' => $first->orderNumber];
+        }
+
+        return ['shop' => $reader, 'number' => preg_match('~\b([A-Z]{0,3}[-\d]{6,})\b~', $mail->subject, $m) === 1 ? $m[1] : ''];
+    }
+
+    private static function notice(): string
+    {
+        return empty($_GET['muster']) ? '' : '<div class="notice notice-success"><p>' . esc_html__('Saved as sample – a reader for this sender can now be written from it.', 'taxmail') . '</p></div>';
     }
 
     /**
@@ -289,6 +369,116 @@ final class MailDetail
         };
     }
 
+    /** admin-post (Stefan 01.01.2027 «Als Muster speichern»): the mail as a text sample; back to its page. */
+    public static function handleSample(): string
+    {
+        [$folder, $uid, $read] = self::posted(self::SAMPLE);
+
+        if (! SampleMails::add((new MimeParser())->parse($uid, $read['raw']))) {
+            ListPage::fail(__('The sample could not be written.', 'taxmail'), self::url($folder, $uid));
+        }
+
+        return self::url($folder, $uid, '', ['muster' => 1]);
+    }
+
+    /**
+     * admin-post (Stefan 01.01.2027 «An Bestellung hängen»): the order he names is looked up as the inbox looks it up; each PDF
+     * of the mail (else the mail as .eml) goes sealed into the document store and becomes a record «Rechnung» linked to the
+     * order (D-1024) — through the modeller's change list and taxmod/write-data, as the inbox writes it. Then the mail is done:
+     * «Importiert». A paper the order already holds (same number) is not written twice.
+     */
+    public static function handleAttach(): string
+    {
+        [$folder, $uid, $read] = self::posted(self::ATTACH);
+        $shop   = sanitize_text_field(wp_unslash((string) ($_POST['shop'] ?? '')));
+        $number = sanitize_text_field(wp_unslash((string) ($_POST['nummer'] ?? '')));
+        $back   = self::url($folder, $uid);
+
+        if ($number === '' || ! \Taxmod\WordPress\Import\ModelGateway::available()) {
+            ListPage::fail(__('Enter the order number first.', 'taxmail'), $back);
+        }
+
+        $gateway = new \Taxmod\WordPress\Import\ModelGateway(\Taxmod\WordPress\Import\Targets::load());
+        $order   = $gateway->findOrder($shop, $number);
+        $target  = $order instanceof \Taxmod\Core\Import\ExistingOrder ? $gateway->writingTarget() : null;
+
+        if ($order instanceof \WP_Error || $target instanceof \WP_Error) {
+            ListPage::fail(($order instanceof \WP_Error ? $order : $target)->get_error_message(), $back);
+        }
+
+        if ($target !== null && ! $target->takesInvoices()) {
+            ListPage::fail(__('The model has no invoices to keep papers in (Import settings › Invoices node).', 'taxmail'), $back);
+        }
+
+        if ($order === null || $target === null) {
+            /* translators: 1: shop, 2: order number */
+            ListPage::fail(sprintf(__('No order %1$s %2$s was found.', 'taxmail'), $shop, $number), $back);
+        }
+
+        $mail    = (new MimeParser())->parse($uid, $read['raw']);
+        $builder = new \Taxmod\Core\Import\ChangeListBuilder($target);
+        $note    = sprintf(/* translators: 1: subject, 2: date */ __('Mailbox: «%1$s» of %2$s, attached by hand', 'taxmail'), $mail->subject, $mail->date?->format('Y-m-d') ?? '');
+        $papers  = $mail->pdfs() === []
+            ? [['mail-' . $uid . '.eml', 'message/rfc822', $read['raw'], sprintf(/* translators: %s: date */ __('Mail %s', 'taxmail'), $mail->date?->format('Y-m-d') ?? (string) $uid)]]
+            : array_map(static fn ($file): array => [$file->fileName, 'application/pdf', $file->content, (string) preg_replace('~\.pdf$~i', '', $file->fileName)], $mail->pdfs());
+        $written = 0;
+
+        foreach ($papers as [$name, $type, $content, $paper]) {
+            $facts    = new \Taxmod\Core\Import\InvoiceFacts($paper, $mail->date?->format('Y-m-d'), null, null, \Taxmod\WordPress\Import\Documents::put($content, $name, $type));
+            $proposal = new \Taxmod\Core\Import\OrderProposal($shop, $number, \Taxmod\Core\Import\ProposalKind::Invoice, invoice: $facts, source: 'mail');
+            $changes  = $builder->invoice($order, $proposal, $note);
+
+            if ($changes === []) {
+                continue;
+            }
+
+            $result = $gateway->write($changes);
+
+            if ($result instanceof \WP_Error) {
+                ListPage::fail($result->get_error_message(), $back);
+            }
+
+            ++$written;
+        }
+
+        try {
+            (new MailSource(Settings::load()))->fileAway($folder, [$uid]);
+        } catch (ImapException $e) {
+            ListPage::fail(sprintf(__('The papers hang on the order, but the mail could not be moved: %s', 'taxmail'), $e->getMessage()), $back);
+        }
+
+        return MailboxPage::url(['ordner' => $folder, 'angehaengt' => $written, 'bestellung' => trim($shop . ' ' . $number)]);
+    }
+
+    /**
+     * The right, the nonce, the folder, the UID and the mail of a posted act of the page.
+     *
+     * @return array{0: string, 1: int, 2: array{raw: string, uids: list<int>}}
+     */
+    private static function posted(string $action): array
+    {
+        if (! current_user_can(MailboxPage::RIGHT)) {
+            ListPage::fail(__('No permission.', 'taxmail'), MailboxPage::url());
+        }
+
+        ListPage::nonce($action);
+
+        $folder = sanitize_text_field(wp_unslash((string) ($_POST['ordner'] ?? '')));
+        $uid    = absint($_POST['uid'] ?? 0);
+
+        try {
+            $read = $uid === 0 ? null : (new MailSource(Settings::load()))->mail($folder, $uid);
+        } catch (ImapException $e) {
+            ListPage::fail(sprintf(__('The mailbox could not be read: %s', 'taxmail'), $e->getMessage()), MailboxPage::url(['ordner' => $folder]));
+        }
+
+        if ($read === null) {
+            ListPage::fail(__('This mail does not exist.', 'taxmail'), MailboxPage::url(['ordner' => $folder]));
+        }
+
+        return [$folder, $uid, $read];
+    }
+
     /** admin-post: one attached file — PDF, pictures and text shown when asked, everything else only saved. */
     public static function handleFile(): void
     {
@@ -303,7 +493,7 @@ final class MailDetail
         $n      = absint($_GET['datei'] ?? 0);
 
         try {
-            $raw = $uid === 0 ? null : (new MailSource(Settings::load()))->mail($folder, $uid);
+            $raw = $uid === 0 ? null : (new MailSource(Settings::load()))->mail($folder, $uid)['raw'] ?? null;
         } catch (ImapException $e) {
             ListPage::fail(sprintf(__('The mailbox could not be read: %s', 'taxmail'), $e->getMessage()), MailboxPage::url(['ordner' => $folder]));
         }

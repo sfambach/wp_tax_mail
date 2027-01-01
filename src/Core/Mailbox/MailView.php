@@ -63,6 +63,28 @@ final class MailView
     }
 
     /**
+     * The neighbours of a mail in its folder as the list shows it, newest first: «newer» the row above, «older» the row below.
+     *
+     * @param list<int> $uids the folder's UIDs, any order
+     * @return array{newer: int|null, older: int|null}
+     */
+    public static function neighbours(array $uids, int $uid): array
+    {
+        $newer = null;
+        $older = null;
+
+        foreach ($uids as $other) {
+            if ($other > $uid && ($newer === null || $other < $newer)) {
+                $newer = $other;
+            } elseif ($other < $uid && ($older === null || $other > $older)) {
+                $older = $other;
+            }
+        }
+
+        return ['newer' => $newer, 'older' => $older];
+    }
+
+    /**
      * The mail's own header lines, unfolded, in their order; encoded words (RFC 2047) readable.
      *
      * @return list<array{0: string, 1: string}> name, value

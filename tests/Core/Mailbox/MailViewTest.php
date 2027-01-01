@@ -58,4 +58,12 @@ final class MailViewTest extends TestCase
         self::assertSame('einkauf@fambach.net', MailView::header($headers, 'to'));
         self::assertSame('', MailView::header($headers, 'Cc'));
     }
+
+    public function testNeighboursFollowTheListNewestFirst(): void
+    {
+        self::assertSame(['newer' => 12, 'older' => 7], MailView::neighbours([3, 7, 9, 12, 20], 9));
+        self::assertSame(['newer' => null, 'older' => 12], MailView::neighbours([3, 7, 9, 12, 20], 20));
+        self::assertSame(['newer' => 7, 'older' => null], MailView::neighbours([7, 3], 3));
+        self::assertSame(['newer' => null, 'older' => null], MailView::neighbours([], 3));
+    }
 }
