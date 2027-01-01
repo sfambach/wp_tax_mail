@@ -49,6 +49,25 @@ final class SampleMails
         return $written;
     }
 
+    /**
+     * Stefan 01.01.2027 («Als Muster speichern» in a mail's page): one mail beside the sender's others, nothing deleted.
+     */
+    public static function add(MailMessage $mail): bool
+    {
+        $directory = self::directory();
+
+        if (! wp_mkdir_p($directory)) {
+            return false;
+        }
+
+        file_put_contents($directory . '/.htaccess', "Require all denied\nDeny from all\n");
+        file_put_contents($directory . '/index.php', "<?php declare(strict_types=1);\n// Silence.\n");
+        $text = 'From: ' . $mail->fromAddress . "\nSubject: " . $mail->subject . "\nDate: " . ($mail->date?->format(DATE_ATOM) ?? '')
+            . "\n\n" . implode("\n", $mail->lines()) . "\n";
+
+        return file_put_contents($directory . '/' . sanitize_file_name(str_replace('@', '-at-', $mail->fromAddress)) . '-' . $mail->uid . '.txt', $text) !== false;
+    }
+
     public static function deleteAll(): void
     {
         array_map('wp_delete_file', glob(self::directory() . '/*.txt') ?: []);
