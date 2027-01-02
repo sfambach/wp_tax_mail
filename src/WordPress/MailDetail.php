@@ -165,8 +165,8 @@ final class MailDetail
         $papers = $pdfs === [] ? esc_html__('The mail has no PDF: the mail itself (.eml) is kept as the paper.', 'taxmail')
             /* translators: %s: file names */
             : esc_html(sprintf(__('Kept as papers: %s', 'taxmail'), implode(', ', array_map(static fn ($file): string => $file->fileName, $pdfs))));
-        $body   = '<p><label>' . esc_html__('Shop', 'taxmail') . '<br><input type="text" class="regular-text" name="shop" value="' . esc_attr($guess['shop']) . '" required></label></p>'
-            . '<p><label>' . esc_html__('Order number', 'taxmail') . '<br><input type="text" class="regular-text" name="nummer" value="' . esc_attr($guess['number']) . '" required></label></p>'
+        $body   = '<p><label>' . esc_html__('Shop', 'taxmail') . '<br>' . ListPage::field(\Taxmod\Core\Description\InputKind::Line, 'shop', $guess['shop'], ['required' => true]) . '</label></p>'
+            . '<p><label>' . esc_html__('Order number', 'taxmail') . '<br>' . ListPage::field(\Taxmod\Core\Description\InputKind::Line, 'nummer', $guess['number'], ['required' => true]) . '</label></p>'
             . '<p class="description">' . $papers . ' ' . esc_html__('The mail then moves to «Imported».', 'taxmail') . '</p>';
         $attach = '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" class="taxmod-inline">' . $hidden(self::ATTACH)
             . ListPage::dialogAction('taxmail-attach-' . $uid, __('Attach to order', 'taxmail'), __('Attach to an order', 'taxmail'), $body, 'do', 'attach', __('Attach', 'taxmail'), icon: 'paperclip',
@@ -288,7 +288,7 @@ final class MailDetail
             $shown  = in_array(strtolower($file->mimeType), self::SHOWN_TYPES, true);
             $name   = $file->fileName === '' ? sprintf(/* translators: %d: position */ __('Attachment %d', 'taxmail'), $n + 1) : $file->fileName;
             $rows[] = [
-                $shown ? '<a href="' . esc_url($url . '&zeigen=1') . '" target="_blank" rel="noopener">' . esc_html($name) . '</a>' : esc_html($name),
+                $shown ? \Taxmod\WordPress\Admin\Link::to($url . '&zeigen=1', $name) : esc_html($name),
                 esc_html($file->mimeType),
                 esc_html(size_format(strlen($file->content))),
                 ($shown ? ListPage::iconButton('external', __('Open', 'taxmail'), $url . '&zeigen=1', attributes: ['target' => '_blank', 'rel' => 'noopener']) : '')
